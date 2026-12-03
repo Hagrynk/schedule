@@ -1,0 +1,384 @@
+name: Build APK 2
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Create project
+        run: |
+          set -e
+          mkdir -p proj/app proj/app/src/main proj/app/src/main/java/com/school/schedulewidget proj/app/src/main/res/drawable proj/app/src/main/res/layout proj/app/src/main/res/values proj/app/src/main/res/xml
+          cat > proj/settings.gradle.kts << 'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "ScheduleWidget"
+          include(":app")
+          EOF
+          cat > proj/build.gradle.kts << 'EOF'
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+          cat > proj/gradle.properties << 'EOF'
+          org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=false
+          EOF
+          cat > proj/app/build.gradle.kts << 'EOF'
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "com.school.schedulewidget"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "com.school.schedulewidget"
+                  minSdk = 26
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions { jvmTarget = "17" }
+          }
+          EOF
+          cat > proj/app/src/main/AndroidManifest.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="@string/app_name"
+                  android:icon="@android:drawable/ic_menu_my_calendar">
+
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+
+                  <receiver android:name=".ScheduleWidget" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.appwidget.provider"
+                          android:resource="@xml/widget_info" />
+                  </receiver>
+              </application>
+          </manifest>
+          EOF
+          cat > proj/app/src/main/res/values/strings.xml << 'EOF'
+          <resources>
+              <string name="app_name">Расписание</string>
+              <string name="desc">Текущий урок, таймер и расписание на день</string>
+          </resources>
+          EOF
+          cat > proj/app/src/main/res/xml/widget_info.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+              android:minWidth="250dp"
+              android:minHeight="110dp"
+              android:targetCellWidth="4"
+              android:targetCellHeight="2"
+              android:updatePeriodMillis="1800000"
+              android:initialLayout="@layout/widget"
+              android:resizeMode="horizontal|vertical"
+              android:widgetCategory="home_screen"
+              android:description="@string/desc" />
+          EOF
+          cat > proj/app/src/main/res/drawable/bg.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <solid android:color="#0A0A0A" />
+              <stroke android:width="1dp" android:color="#262626" />
+              <corners android:radius="28dp" />
+          </shape>
+          EOF
+          cat > proj/app/src/main/res/layout/widget.xml << 'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:id="@+id/root"
+              android:layout_width="match_parent"
+              android:layout_height="match_parent"
+              android:orientation="horizontal"
+              android:background="@drawable/bg"
+              android:paddingLeft="16dp" android:paddingRight="14dp"
+              android:paddingTop="14dp" android:paddingBottom="12dp">
+
+              <LinearLayout
+                  android:layout_width="0dp"
+                  android:layout_height="match_parent"
+                  android:layout_weight="1"
+                  android:orientation="vertical">
+
+                  <TextView android:id="@+id/state"
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:textSize="11sp" android:textColor="#F2F2F2"
+                      android:fontFamily="monospace" android:maxLines="1" />
+
+                  <TextView android:id="@+id/title"
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="4dp"
+                      android:textSize="17sp" android:textStyle="bold" android:textColor="#F2F2F2"
+                      android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" />
+
+                  <TextView android:id="@+id/big"
+                      android:layout_width="match_parent" android:layout_height="0dp"
+                      android:layout_weight="1"
+                      android:gravity="center_vertical"
+                      android:textSize="40sp" android:textStyle="bold" android:textColor="#FFFFFF"
+                      android:fontFamily="monospace" android:maxLines="1" />
+
+                  <TextView android:id="@+id/progress"
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:textSize="7sp" android:textColor="#333333"
+                      android:maxLines="1" />
+
+                  <TextView android:id="@+id/next"
+                      android:layout_width="match_parent" android:layout_height="wrap_content"
+                      android:layout_marginTop="6dp"
+                      android:textSize="11sp" android:textColor="#7D7D7D"
+                      android:fontFamily="monospace" android:maxLines="1" android:ellipsize="end" />
+              </LinearLayout>
+
+              <View android:layout_width="1dp" android:layout_height="match_parent"
+                  android:layout_marginLeft="10dp" android:layout_marginRight="10dp"
+                  android:background="#262626" />
+
+              <TextView android:id="@+id/list"
+                  android:layout_width="wrap_content" android:layout_height="match_parent"
+                  android:gravity="center_vertical"
+                  android:textSize="10sp" android:lineSpacingExtra="2dp"
+                  android:textColor="#F2F2F2" android:fontFamily="monospace" />
+          </LinearLayout>
+          EOF
+          cat > proj/app/src/main/java/com/school/schedulewidget/MainActivity.kt << 'EOF'
+          package com.school.schedulewidget
+
+          import android.app.Activity
+          import android.graphics.Color
+          import android.os.Bundle
+          import android.view.Gravity
+          import android.widget.TextView
+
+          class MainActivity : Activity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val tv = TextView(this)
+                  tv.text = "Расписание\n\nДолго нажми на рабочий стол → Виджеты → Расписание"
+                  tv.setTextColor(Color.WHITE)
+                  tv.setBackgroundColor(Color.BLACK)
+                  tv.gravity = Gravity.CENTER
+                  tv.textSize = 16f
+                  setContentView(tv)
+              }
+          }
+          EOF
+          cat > proj/app/src/main/java/com/school/schedulewidget/ScheduleWidget.kt << 'EOF'
+          package com.school.schedulewidget
+
+          import android.app.AlarmManager
+          import android.app.PendingIntent
+          import android.appwidget.AppWidgetManager
+          import android.appwidget.AppWidgetProvider
+          import android.content.ComponentName
+          import android.content.Context
+          import android.content.Intent
+          import android.graphics.Color
+          import android.text.SpannableStringBuilder
+          import android.text.Spanned
+          import android.text.style.ForegroundColorSpan
+          import android.text.style.RelativeSizeSpan
+          import android.widget.RemoteViews
+          import java.time.LocalDateTime
+
+          class ScheduleWidget : AppWidgetProvider() {
+
+              companion object {
+                  const val TICK = "com.school.schedulewidget.TICK"
+
+                  // Звонки: начало и конец в минутах от полуночи
+                  val BELLS = listOf(
+                      510 to 555, 565 to 610, 630 to 675, 695 to 740,
+                      750 to 795, 815 to 860, 880 to 925, 955 to 1000
+                  )
+
+                  // Расписание: 1 = понедельник ... 5 = пятница
+                  val PLAN = mapOf(
+                      1 to listOf("Разговоры", "Алгебра", "Русский", "История", "Геометрия", "Биология", "Физика"),
+                      2 to listOf("Вер. и стат.", "Геометрия", "Русский", "Литература", "Алгебра", "География", "История", "Доп. геом."),
+                      3 to listOf("Алгебра", "Английский", "Геометрия", "История", "Физкультура", "Физика", "География"),
+                      4 to listOf("Труд", "Труд", "Английский", "Русский", "Алгебра", "Информатика", "Практикум", "Доп. алгебра"),
+                      5 to listOf("Английский", "Русский", "Алгебра", "Литература", "Физкультура")
+                  )
+
+                  private val RED = Color.parseColor("#D71921")
+                  private val GRAY = Color.parseColor("#7D7D7D")
+                  private val DONE = Color.parseColor("#4A4A4A")
+
+                  private fun hm(m: Int) = "%02d:%02d".format(m / 60, m % 60)
+
+                  private fun tickIntent(ctx: Context, code: Int): PendingIntent =
+                      PendingIntent.getBroadcast(
+                          ctx, code,
+                          Intent(ctx, ScheduleWidget::class.java).setAction(TICK),
+                          PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                      )
+
+                  private fun schedule(ctx: Context) {
+                      val am = ctx.getSystemService(AlarmManager::class.java)
+                      val next = (System.currentTimeMillis() / 60000 + 1) * 60000 + 500
+                      am.setAndAllowWhileIdle(AlarmManager.RTC, next, tickIntent(ctx, 0))
+                  }
+
+                  private fun build(ctx: Context): RemoteViews {
+                      val now = LocalDateTime.now()
+                      val dow = now.dayOfWeek.value
+                      val sec = now.hour * 3600 + now.minute * 60 + now.second
+                      val school = dow in 1..5
+                      val plan = PLAN.getValue(if (school) dow else 1)
+
+                      var cur = -1
+                      var nxt = -1
+                      if (school) {
+                          for (i in plan.indices) if (sec >= BELLS[i].first * 60 && sec < BELLS[i].second * 60) { cur = i; break }
+                          for (j in plan.indices) if (BELLS[j].first * 60 > sec) { nxt = j; break }
+                      }
+
+                      var live = false
+                      var pct = 0
+                      var state = ""
+                      var title = ""
+                      var next = ""
+                      val big = SpannableStringBuilder()
+
+                      fun setBig(num: String, suffix: String) {
+                          big.append(num)
+                          if (suffix.isNotEmpty()) {
+                              val s = big.length
+                              big.append(" ").append(suffix)
+                              big.setSpan(RelativeSizeSpan(0.4f), s, big.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                          }
+                      }
+                      fun setMin(m: Int) {
+                          if (m >= 60) setBig("${m / 60}:${"%02d".format(m % 60)}", "ч") else setBig("$m", "мин")
+                      }
+
+                      if (cur >= 0) {
+                          val s0 = BELLS[cur].first * 60
+                          val e0 = BELLS[cur].second * 60
+                          live = true
+                          state = "урок ${cur + 1} · до конца"
+                          title = plan[cur]
+                          setMin((e0 - sec + 59) / 60)
+                          pct = (sec - s0) * 100 / (e0 - s0)
+                          next = if (nxt >= 0) "дальше ${plan[nxt]} ${hm(BELLS[nxt].first)}" else "последний урок"
+                      } else if (nxt >= 0) {
+                          val s1 = BELLS[nxt].first * 60
+                          state = if (nxt == 0) "до уроков" else "перемена"
+                          title = plan[nxt]
+                          setMin((s1 - sec + 59) / 60)
+                          val prevEnd = if (nxt > 0) BELLS[nxt - 1].second * 60 else s1 - 1800
+                          pct = ((sec - prevEnd) * 100 / (s1 - prevEnd)).coerceIn(0, 100)
+                          next = "урок ${nxt + 1} в ${hm(BELLS[nxt].first)}"
+                      } else {
+                          val monday = !school || dow == 5
+                          val nd = if (monday) 1 else dow + 1
+                          state = if (school) "уроки кончились" else "выходной"
+                          title = PLAN.getValue(nd)[0]
+                          setBig(hm(BELLS[0].first), "")
+                          next = if (monday) "в понедельник" else "завтра"
+                          pct = if (school) 100 else 0
+                      }
+
+                      val stateSb = SpannableStringBuilder("● ")
+                      stateSb.setSpan(ForegroundColorSpan(if (live) RED else GRAY), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                      stateSb.append(state)
+
+                      val list = SpannableStringBuilder()
+                      for (i in plan.indices) {
+                          val st = list.length
+                          list.append("${i + 1} ${plan[i]}")
+                          val color = when {
+                              i == cur -> RED
+                              school && sec >= BELLS[i].second * 60 -> DONE
+                              else -> Color.WHITE
+                          }
+                          list.setSpan(ForegroundColorSpan(color), st, list.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                          if (i < plan.size - 1) list.append("\n")
+                      }
+
+                      val rv = RemoteViews(ctx.packageName, R.layout.widget)
+                      rv.setTextViewText(R.id.state, stateSb)
+                      rv.setTextViewText(R.id.title, title)
+                      rv.setTextViewText(R.id.big, big)
+                      rv.setTextViewText(R.id.next, next)
+                      rv.setTextViewText(R.id.list, list)
+                      val dots = SpannableStringBuilder()
+                      val on = pct.coerceIn(0, 100) * 14 / 100
+                      for (k in 0 until 14) {
+                          val st2 = dots.length
+                          dots.append("●")
+                          dots.setSpan(ForegroundColorSpan(if (k < on) RED else Color.parseColor("#333333")), st2, dots.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                          if (k < 13) dots.append(" ")
+                      }
+                      rv.setTextViewText(R.id.progress, dots)
+                      rv.setOnClickPendingIntent(R.id.root, tickIntent(ctx, 1))
+                      return rv
+                  }
+              }
+
+              override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
+                  for (id in ids) {
+                      val rv = try { build(ctx) } catch (e: Exception) {
+                          RemoteViews(ctx.packageName, R.layout.widget).apply {
+                              setTextViewText(R.id.title, "Ошибка")
+                              setTextViewText(R.id.next, e.toString().take(60))
+                          }
+                      }
+                      mgr.updateAppWidget(id, rv)
+                  }
+                  schedule(ctx)
+              }
+
+              override fun onReceive(ctx: Context, intent: Intent) {
+                  super.onReceive(ctx, intent)
+                  if (intent.action == TICK) {
+                      val mgr = AppWidgetManager.getInstance(ctx)
+                      val ids = mgr.getAppWidgetIds(ComponentName(ctx, ScheduleWidget::class.java))
+                      if (ids.isNotEmpty()) onUpdate(ctx, mgr, ids)
+                  }
+              }
+
+              override fun onDisabled(ctx: Context) {
+                  ctx.getSystemService(AlarmManager::class.java).cancel(tickIntent(ctx, 0))
+              }
+          }
+          EOF
+      - name: Android SDK
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
+          $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-34" "build-tools;34.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.7
+      - name: Build
+        run: gradle assembleDebug --stacktrace
+        working-directory: proj
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk
+          path: proj/app/build/outputs/apk/debug/app-debug.apk
